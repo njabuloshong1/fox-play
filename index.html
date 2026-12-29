@@ -90,8 +90,19 @@ dialog::backdrop{background:rgba(37,18,58,.6)}dialog .row.end{margin-top:20px;ju
 .finds{display:flex;flex-wrap:wrap;gap:8px;justify-content:center;margin-top:14px!important;font-size:clamp(17px,2.2vw,26px)}.finds span{padding:4px 14px;border-radius:12px;background:#35104f}.finds .got{background:var(--f);text-decoration:line-through}
 .wheel{position:relative;width:min(100%,56vh)!important}.wheel svg{pointer-events:none;display:block;width:100%;transition:transform 4s cubic-bezier(.12,.75,.1,1)}
 .wheel::before{content:"";position:absolute;left:50%;top:-6px;margin-left:-17px;border:17px solid transparent;border-top:32px solid #fff;z-index:1}
+.boxes,.mem{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:clamp(8px,1.4vw,18px);margin-block:auto!important}
+.boxes button,.mem button{color:var(--ink);min-height:clamp(84px,17vh,170px);font-size:clamp(28px,4.5vw,60px);font-weight:600;border-width:5px;overflow-wrap:anywhere;padding:6px}
+.boxes [data-n],.mem button:not(.up){background:var(--y);border-color:#fff}.boxes small{display:block;font-size:clamp(14px,1.8vw,24px);font-weight:500}
+.mem .up{background:#fff;font-size:clamp(16px,2.4vw,34px);line-height:1.2}.mem .clueside{font-size:clamp(13px,1.7vw,24px);font-weight:500}
+.clue{font-size:.6em;font-weight:500;margin-top:.5em;color:var(--y)}.tell{text-align:center;font-size:clamp(18px,2.4vw,30px);margin-block:12px!important}
+.hint{font-size:clamp(22px,3.4vw,44px)}
+.flash{color:var(--ink);min-height:min(52vh,460px);border:0;border-radius:28px;font-size:clamp(38px,8vw,104px);font-weight:600;line-height:1.15;overflow-wrap:anywhere;margin-block:auto!important;padding:24px}.flash.back{background:#fff3c9;font-size:clamp(26px,4.6vw,60px)}
+.know{justify-content:center;margin-top:14px!important}.know button{color:var(--ink);flex:1 1 150px;max-width:360px;min-height:64px;font-size:22px}
+.word .fix{border-color:transparent}.word [data-p]{cursor:pointer}.word .now{background:var(--y);border-radius:8px 8px 0 0}.word i.right,.word i.wrong{color:var(--ink);border-radius:8px}.word.sent{font-size:clamp(20px,3.6vw,46px)}.word.sent i{min-width:2.4em;padding-inline:.2em}
+.tiles{display:flex;flex-wrap:wrap;gap:10px;justify-content:center;margin-bottom:auto!important}.tiles button{color:var(--ink);font-size:clamp(26px,3.6vw,46px);font-weight:600;min-width:clamp(54px,7vw,92px);min-height:clamp(58px,10vh,96px)}.tiles.sent button{font-size:clamp(18px,2.6vw,34px)}
+.lists{grid-template-columns:repeat(auto-fill,minmax(min(330px,100%),1fr))}.lists .quick{grid-template-columns:1fr 1fr}.lists .quick button{padding-inline:6px}
 .done{text-align:center;margin-block:auto!important}.done .row{justify-content:center;margin-top:22px}.done button{color:var(--ink)}
-@media(max-width:600px){header b{display:none}header .row{gap:4px}header button{padding:6px 10px}#who{display:none}#save{width:auto}}
+@media(max-width:600px){#game>.row{flex-wrap:nowrap;gap:6px}#game>.row button{padding:6px 10px;flex:none}#gameName{font-size:19px;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.mem,.boxes{grid-template-columns:repeat(3,minmax(0,1fr))}header b{display:none}header .row{gap:4px}header button{padding:6px 10px}#who{display:none}#save{width:auto}}
 </style>
 </head>
 <body>
@@ -126,7 +137,9 @@ const $ = id => document.getElementById(id);
 const esc = v => String(v ?? '').replace(/[&<>"']/g, c => '&#' + c.charCodeAt(0) + ';');
 const COLORS = ['#c92f36', '#1f63c4', '#15793f', '#b9500a', '#b32a83', '#0b7280'];
 const REASONS = [[1, 'Great answer'], [1, 'Helped a friend'], [2, 'Homework done'], [2, 'Speaking English'], [-1, 'Talking'], [-1, 'Late'], [-2, 'No homework']];
-const GAMES = [['quiz', 'Quiz'], ['match', 'Match up'], ['hang', 'Hangman'], ['search', 'Word search']];
+const GAMES = [['quiz', 'Quiz'], ['match', 'Match up'], ['hang', 'Hangman'], ['search', 'Word search'],
+  ['cards', 'Flash cards'], ['jumble', 'Unjumble'], ['pairs', 'Memory pairs'], ['gaps', 'Missing letters'], ['box', 'Open the box'], ['truth', 'True or false']];
+const CLUES = { quiz: 2, match: 2, pairs: 2, box: 2, truth: 2, cards: 1 };   // games that need clues, and how many words
 let details = {};   // classes already loaded, so they open at once
 $('smallLogo').src = document.querySelector('#login img').src;
 let token = '', boot = null, view = 'classes', cls = null, tab = 'points', G = null;
@@ -261,8 +274,8 @@ function gamesPage() {
   return `<div class="row head"><h1>Games</h1><button class="main push" data-a="actNew">New word list</button></div>
   <div class="row head"><label for="gameClass" style="margin:0">Save points for</label><select id="gameClass" style="width:min(320px,100%)"><option value="">Just play, no points</option>${boot.classes.map(c => `<option value="${esc(c.id)}" ${cls && cls.id === c.id ? 'selected' : ''}>${esc(c.name)}</option>`).join('')}</select>
   ${cls ? `<button data-a="wheel" ${cls.kids.length ? '' : 'disabled'}>Name wheel</button>` : ''}${cls && !cls.teams.length ? '<span class="mut">Make teams first if you want games to score.</span>' : ''}</div>`
-  + (boot.activities.length ? '<div class="cards">' + boot.activities.map(a => `<div class="card"><h2>${esc(a.title)}</h2><p class="mut">${a.items.length} words · ${esc(a.owner)}</p><div class="quick">${GAMES.map(g => `<button data-a="play" data-g="${g[0]}" data-id="${esc(a.id)}">${g[1]}</button>`).join('')}</div><div class="row" style="margin-top:8px">${a.edit ? `<button class="link" data-a="actEdit" data-id="${esc(a.id)}">Edit words</button>` : ''}<button class="link" data-a="actCopy" data-id="${esc(a.id)}">Make a copy</button></div></div>`).join('') + '</div>'
-  : '<div class="empty"><h2>Type your words once, play four games</h2><p>All FOX teachers can play the lists you make. Only you can change yours.</p><button class="main" data-a="actNew">New word list</button></div>');
+  + (boot.activities.length ? '<div class="cards lists">' + boot.activities.map(a => `<div class="card"><h2>${esc(a.title)}</h2><p class="mut">${a.items.length} words · ${esc(a.owner)}</p><div class="quick">${GAMES.map(g => `<button data-a="play" data-g="${g[0]}" data-id="${esc(a.id)}">${g[1]}</button>`).join('')}</div><div class="row" style="margin-top:8px">${a.edit ? `<button class="link" data-a="actEdit" data-id="${esc(a.id)}">Edit words</button>` : ''}<button class="link" data-a="actCopy" data-id="${esc(a.id)}">Make a copy</button></div></div>`).join('') + '</div>'
+  : '<div class="empty"><h2>Type your words once, play ten games</h2><p>All FOX teachers can play the lists you make. Only you can change yours.</p><button class="main" data-a="actNew">New word list</button></div>');
 }
 
 /* ---------- pop-up forms ---------- */
@@ -300,7 +313,7 @@ async function loadFox() {
   $('cFox').innerHTML = `<option value="">${list ? list.length ? 'Choose a class' : 'No classes found' : 'Could not load. Type the names below.'}</option>` + foxList.map((c, i) => `<option value="${i}">${esc(c.name)} (${c.kids.length})</option>`).join('');
 }
 function wordForm(a, copy) {
-  dialog(a && !copy ? 'Edit words' : 'New word list', field('aTitle', 'Title', a ? a.title + (copy ? ' copy' : '') : '') + `<label for="aText">Words, one per line</label><p class="mut">Write the word, then = and a clue. The clue can be a meaning, a question or a sentence with a gap. Quiz and match up need clues.</p><textarea id="aText" placeholder="apple = a red or green fruit&#10;teacher = a person who helps you learn">${a ? esc(a.items.map(i => i.c ? i.w + ' = ' + i.c : i.w).join('\n')) : ''}</textarea>${a && !copy ? '<button type="button" class="link danger" data-a="actDelete" data-id="' + esc(a.id) + '">Delete this list</button>' : ''}`, 'Save', async () => {
+  dialog(a && !copy ? 'Edit words' : 'New word list', field('aTitle', 'Title', a ? a.title + (copy ? ' copy' : '') : '') + `<label for="aText">Words, one per line</label><p class="mut">Write the word, then = and a clue. The clue can be a meaning, a question or a sentence with a gap. Hangman, Word search, Unjumble and Missing letters also work without clues.</p><textarea id="aText" placeholder="apple = a red or green fruit&#10;teacher = a person who helps you learn">${a ? esc(a.items.map(i => i.c ? i.w + ' = ' + i.c : i.w).join('\n')) : ''}</textarea>${a && !copy ? '<button type="button" class="link danger" data-a="actDelete" data-id="' + esc(a.id) + '">Delete this list</button>' : ''}`, 'Save', async () => {
     const items = lines('aText').map(l => { const i = l.search(/[=＝]/); return i < 0 ? { w: l, c: '' } : { w: l.slice(0, i).trim(), c: l.slice(i + 1).trim() }; });
     boot = (await api('activitySave', { id: a && !copy ? a.id : '', title: $('aTitle').value, items })).boot;
   });
@@ -387,13 +400,13 @@ document.addEventListener('change', async e => {
 /* ---------- games ---------- */
 function start(type, items, title) {
   const clue = items.filter(i => i.c), word = items.filter(i => type === 'search' ? /^[A-Z]{3,12}$/.test(plain(i.w || '')) : /[A-Z]{2}/.test(plain(i.w || '')));
-  const need = type === 'quiz' || type === 'match' ? [clue, 2, 'This game needs at least 2 words with clues. Edit the list and add “= clue” after each word.'] : type === 'wheel' ? [items, 1, ''] : [word, 1, 'This game needs English words' + (type === 'search' ? ' of 3 to 12 letters.' : '.')];
+  const need = CLUES[type] ? [clue, CLUES[type], `This game needs at least ${CLUES[type] > 1 ? '2 words with clues' : '1 word with a clue'}. Edit the list and add “= clue” after each word.`] : type === 'wheel' ? [items, 1, ''] : [word, 1, 'This game needs English words' + (type === 'search' ? ' of 3 to 12 letters.' : '.')];
   if (need[0].length < need[1]) return problem(new Error(need[2]));
   const turn = G && G.type === type ? G.turn : 0;
   clearTimeout(G && G.timer);
   G = { type, items, title, turn, pool: shuffled(need[0]), n: 0, good: 0 };
   $('gameName').textContent = title; $('game').hidden = false; turns();
-  ({ quiz, match, hang, search, wheel })[type]();
+  ({ quiz, match, hang, search, wheel, cards, jumble, pairs, gaps, box, truth })[type]();
 }
 function closeGame() { if (G) clearTimeout(G.timer); G = null; $('game').hidden = true; $('stage').innerHTML = ''; }
 function turns() {
@@ -418,13 +431,15 @@ function finish(text) {
 
 function quiz() {
   const total = Math.min(10, G.pool.length); if (G.n >= total) return finish(`${G.good} out of ${total} correct`);
-  const q = G.pool[G.n];
+  question(G.pool[G.n], `Question ${G.n + 1} of ${total}`, 'Quiz', () => { G.n++; }, quiz);
+}
+function question(q, head, why, mark, next) {
   const opts = shuffled([q, ...shuffled(G.pool.filter(i => i.w !== q.w && i.c !== q.c)).slice(0, 3)]);
-  stage(`<p>Question ${G.n + 1} of ${total}</p><div class="ask">${esc(q.c)}</div><div class="opts">${opts.map(o => `<button>${esc(o.w)}</button>`).join('')}</div>`);
+  stage(`<p>${head}</p><div class="ask">${esc(q.c)}</div><div class="opts">${opts.map(o => `<button>${esc(o.w)}</button>`).join('')}</div>`);
   const bs = [...$('stage').querySelectorAll('.opts button')];
   bs.forEach((b, i) => b.onclick = () => {
     const good = opts[i] === q; bs.forEach((x, j) => { x.disabled = true; if (opts[j] === q) x.classList.add('right'); }); if (!good) b.classList.add('wrong');
-    score(good, 'Quiz'); G.n++; G.timer = setTimeout(quiz, good ? 1300 : 2600);
+    score(good, why); mark(good); G.timer = setTimeout(next, good ? 1300 : 2600);
   });
 }
 function match() {
@@ -490,6 +505,91 @@ function search() {
   box.onpointermove = e => { if (!held) return; const c = cellAt(e); if (c !== null && c !== to) { to = c; paint(path(from, c)); } };
   box.onpointerup = () => { if (held && to !== from) check(from, to); held = false; };
   box.onpointercancel = () => { held = false; from = null; paint([]); };
+}
+function box() {
+  const set = G.pool.slice(0, 12); G.open = G.open || {};
+  if (Object.keys(G.open).length === set.length) return finish(`${G.good} out of ${set.length} correct`);
+  stage(`<p>Pick a box.</p><div class="boxes">${set.map((q, i) => i in G.open ? `<button disabled class="${G.open[i] ? 'right' : 'wrong'}">${G.open[i] ? '✓' : '✗'}<small>${esc(q.w)}</small></button>` : `<button data-n="${i}" aria-label="Box ${i + 1}">${i + 1}</button>`).join('')}</div>`);
+  $('stage').querySelectorAll('[data-n]').forEach(b => b.onclick = () => { const i = +b.dataset.n; question(set[i], 'Box ' + (i + 1), 'Open the box', good => { G.open[i] = good; }, box); });
+}
+function truth() {
+  const total = Math.min(10, G.pool.length); if (G.n >= total) return finish(`${G.good} out of ${total} correct`);
+  const q = G.pool[G.n], other = shuffled(G.items.filter(i => i.c && i.w !== q.w && !G.items.some(x => x.w === q.w && x.c === i.c)))[0], real = !other || Math.random() < .5;
+  stage(`<p>Question ${G.n + 1} of ${total}. Do they go together?</p><div class="ask">${esc(q.w)}<div class="clue">${esc(real ? q.c : other.c)}</div></div><p class="tell" aria-live="polite">&nbsp;</p><div class="opts"><button>True</button><button>False</button></div>`);
+  const bs = [...$('stage').querySelectorAll('.opts button')];
+  bs.forEach((b, i) => b.onclick = () => {
+    const good = (i === 0) === real; bs.forEach(x => x.disabled = true); bs[real ? 0 : 1].classList.add('right'); if (!good) b.classList.add('wrong');
+    if (!real) $('stage').querySelector('.tell').textContent = q.w + ' = ' + q.c;
+    score(good, 'True or false'); G.n++; G.timer = setTimeout(truth, real && good ? 1300 : 3200);
+  });
+}
+function cards() {
+  const total = G.total = G.total || G.pool.length; if (!G.pool.length) return finish(total === 1 ? 'You know the card!' : `You know all ${total} cards!`);
+  const q = G.pool[0]; let back = false;
+  stage(`<p>${G.pool.length} of ${total} left. Tap the card to turn it over.</p><button class="flash" aria-live="polite"></button><div class="row know"><button id="fcNo">Practice again</button><button class="main" id="fcYes">We know it</button></div>`);
+  const f = $('stage').querySelector('.flash'), side = () => { f.classList.toggle('back', back); f.innerHTML = `<span>${esc(back ? q.c : q.w)}</span>`; $('fcNo').disabled = $('fcYes').disabled = !G.seen; };
+  G.seen = false; side(); f.onclick = () => { back = !back; G.seen = true; side(); };
+  const next = good => { G.pool.shift(); if (!good) G.pool.push(q); score(good, 'Flash cards'); cards(); };
+  $('fcYes').onclick = () => next(true); $('fcNo').onclick = () => next(false);
+}
+function pairs() {
+  const set = []; G.pool.forEach(i => { if (set.length < 6 && !set.some(x => x.w === i.w || x.c === i.c)) set.push(i); });
+  const all = shuffled(set.flatMap((q, i) => [{ i, t: q.w }, { i, t: q.c, clue: true }])); let open = [], left = set.length;
+  stage(`<p>Turn over two cards. Find a word and its clue.</p><div class="mem">${all.map((c, i) => `<button data-m="${i}" aria-label="Card ${i + 1}">${i + 1}</button>`).join('')}</div>`);
+  const bs = [...$('stage').querySelectorAll('.mem button')];
+  const face = (i, up) => { bs[i].classList.toggle('up', up); bs[i].classList.toggle('clueside', up && !!all[i].clue); bs[i].textContent = up ? all[i].t : i + 1; bs[i].setAttribute('aria-label', up ? all[i].t : 'Card ' + (i + 1)); };
+  bs.forEach((b, i) => b.onclick = () => {
+    if (open.length === 2 || open.includes(i)) return;
+    open.push(i); face(i, true); if (open.length < 2) return;
+    const [a, z] = open, good = all[a].i === all[z].i; score(good, 'Memory pairs');
+    if (good) { open = []; [a, z].forEach(x => { bs[x].classList.add('right'); bs[x].disabled = true; }); if (!--left) G.timer = setTimeout(() => finish('All pairs found!'), 1500); }
+    else { [a, z].forEach(x => bs[x].classList.add('wrong')); G.timer = setTimeout(() => { [a, z].forEach(x => { bs[x].classList.remove('wrong'); face(x, false); }); open = []; }, 2000); }
+  });
+}
+const hint = q => q.c ? `<div class="ask hint">${esc(q.c)}</div>` : '';
+function jumble() {
+  const total = Math.min(8, G.pool.length); if (G.n >= total) return finish(`${G.good} of ${total} solved`);
+  const q = G.pool[G.n], words = q.w.trim().split(/\s+/), sent = words.length > 2;   // three or more words: put the words in order
+  const groups = sent ? words.map(w => [w]) : words.map(w => [...w]), flat = groups.flat(), free = u => sent || /[A-Z0-9]/.test(plain(u));
+  const goal = flat.filter(free); let tiles = goal, tries = 2, put = [], lock = false;
+  for (let k = 0; k < 30 && tiles.join('|') === goal.join('|'); k++) tiles = shuffled(goal);
+  stage(`<p>${G.n + 1} of ${total}. Tap the ${sent ? 'words' : 'letters'} in the right order.</p>${hint(q)}<div class="word ${sent ? 'sent' : ''}"></div><p class="tell" aria-live="polite">&nbsp;</p><div class="tiles ${sent ? 'sent' : ''}">${tiles.map((t, i) => `<button data-t="${i}">${esc(t)}</button>`).join('')}</div>`);
+  const bs = [...$('stage').querySelectorAll('.tiles button')], line = $('stage').querySelector('.word'), tell = $('stage').querySelector('.tell');
+  const show = cl => {
+    let k = 0; line.innerHTML = groups.map(g => '<span>' + g.map(u => { if (!free(u)) return `<i class="fix">${esc(u)}</i>`; const j = k++; return `<i data-p="${j}" class="${cl || ''}">${j < put.length ? esc(tiles[put[j]]) : '&nbsp;'}</i>`; }).join('') + '</span>').join('');
+    bs.forEach((b, i) => b.disabled = put.includes(i));
+    line.querySelectorAll('[data-p]').forEach(p => p.onclick = () => { if (!lock && +p.dataset.p < put.length) { put.splice(+p.dataset.p, 1); show(); } });
+  };
+  const over = good => { G.guess = null; score(good, 'Unjumble'); G.n++; G.timer = setTimeout(jumble, good ? 1500 : 3000); };
+  const add = i => {
+    if (lock || put.includes(i)) return; put.push(i); show(); if (put.length < goal.length) return;
+    lock = true; const good = put.map(j => tiles[j]).join('|') === goal.join('|');
+    if (good) { show('right'); return over(true); }
+    show('wrong');
+    if (--tries) { beep(false); tell.textContent = 'Not yet. One more try.'; G.timer = setTimeout(() => { put = []; lock = false; show(); }, 1300); }
+    else { tell.textContent = 'Answer: ' + q.w; over(false); }
+  };
+  bs.forEach((b, i) => b.onclick = () => add(i));
+  G.guess = sent ? null : l => { const i = tiles.findIndex((t, j) => !put.includes(j) && plain(t) === l); if (i >= 0) add(i); };
+  show();
+}
+function gaps() {
+  const total = Math.min(10, G.pool.length); if (G.n >= total) return finish(`${G.good} of ${total} words finished`);
+  const q = G.pool[G.n], chars = [...q.w], can = chars.map((c, i) => /^[A-Z]$/.test(plain(c)) ? i : -1).filter(i => i >= 0);
+  const hide = shuffled(can.length > 3 ? can.slice(1) : can).slice(0, Math.max(1, Math.round(can.length * .4))).sort((a, b) => a - b);
+  const miss = [...new Set(hide.map(i => plain(chars[i])))]; let at = 0, tries = 2;
+  const keys = [...miss, ...shuffled([...'ABCDEFGHIJKLMNOPRSTUVWY'].filter(l => !miss.includes(l))).slice(0, Math.max(3, 8 - miss.length))].sort();
+  stage(`<p>Word ${G.n + 1} of ${total}. Fill the yellow gap.</p>${hint(q)}<div class="word"></div><p class="tell" aria-live="polite">&nbsp;</p><div class="tiles">${keys.map(l => `<button data-k="${l}">${l.toLowerCase()}</button>`).join('')}</div>`);
+  const line = $('stage').querySelector('.word'), tell = $('stage').querySelector('.tell'), bs = [...$('stage').querySelectorAll('.tiles button')];
+  const show = cl => { let html = '<span>'; chars.forEach((c, i) => { const h = hide.indexOf(i); html += /\s/.test(c) ? '</span><span>' : `<i class="${h < 0 ? 'fix' : h < at || cl ? cl || 'full' : h === at ? 'now' : ''}">${h < 0 || h < at || cl ? esc(c) : '&nbsp;'}</i>`; }); line.innerHTML = html + '</span>'; };
+  const over = good => { G.guess = null; bs.forEach(b => b.disabled = true); show(good ? 'right' : 'wrong'); score(good, 'Missing letters'); G.n++; G.timer = setTimeout(gaps, good ? 1500 : 3000); };
+  G.guess = l => {
+    const b = bs.find(x => x.dataset.k === l); if (!b || b.disabled) return;
+    if (plain(chars[hide[at]]) === l) { at++; tell.innerHTML = '&nbsp;'; bs.forEach(x => { x.disabled = false; x.classList.remove('wrong'); }); if (at === hide.length) over(true); else { show(); beep(true); } }
+    else { b.classList.add('wrong'); b.disabled = true; if (--tries) { tell.textContent = 'Not that one. One more try.'; beep(false); } else over(false); }
+  };
+  bs.forEach(b => b.onclick = () => G && G.guess && G.guess(b.dataset.k));
+  show();
 }
 function wheel() {
   const list = G.pool, N = list.length;
