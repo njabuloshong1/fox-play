@@ -46,11 +46,11 @@ button.card{min-height:120px}button.card h2{color:var(--p)}
 .teams{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(170px,46%),1fr));gap:12px;margin-bottom:20px}
 .team{border-radius:20px;padding:12px 14px;color:#fff;background:var(--c)}
 .team b{display:block;font-weight:500}.num{font-size:44px;line-height:1.05;font-weight:600;font-variant-numeric:tabular-nums}
-.team button{background:#fff;color:var(--ink);border-color:#fff;flex:1;font-size:20px}
+.team button.num{display:block;background:none;border:0;padding:0;color:#fff;font-size:44px;font-weight:600;text-decoration:underline dotted 2px;text-underline-offset:7px}.team .row button{background:#fff;color:var(--ink);border-color:#fff;flex:1;font-size:20px}
 .kids{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(168px,46%),1fr));gap:12px}
 .kid{border:2px solid var(--line);border-top:10px solid var(--c,#bba8cf);border-radius:18px;padding:8px 10px 10px;text-align:center}
 .kid>button{border:0;background:none;width:100%;padding:0;font-size:19px;overflow-wrap:anywhere}
-.kid .num{font-size:38px;color:var(--p)}.kid .row{flex-wrap:nowrap;margin-top:6px}.kid .row button{flex:1;font-size:22px;padding:2px;font-weight:600}
+.kid>button.num{font-size:38px;color:var(--p);text-decoration:underline dotted 2px;text-underline-offset:6px}.kid .row{flex-wrap:nowrap;margin-top:6px}.kid .row button{flex:1;font-size:22px;padding:2px;font-weight:600}
 .kid .row button:last-child{background:var(--y);border-color:var(--y)}
 
 .board{display:flex;gap:clamp(8px,2vw,28px);align-items:flex-end;height:min(56vh,520px);background:var(--p);border-radius:26px;padding:24px clamp(12px,3vw,40px) 0}
@@ -225,9 +225,9 @@ function classPage() {
 }
 function points() {
   if (!cls.kids.length) return `<div class="empty"><h2>No students yet</h2><p>Add their names to start giving points.</p><button class="main" data-a="kidsNew">Add students</button></div>`;
-  return (cls.teams.length ? '<div class="teams">' + cls.teams.map(t => `<div class="team" style="--c:${color(t.id)}"><b>${esc(t.name)}</b><div class="num">${t.pts}</div><div class="row"><button data-a="team" data-id="${esc(t.id)}" data-d="-1" aria-label="Take 1 point from ${esc(t.name)}">−1</button><button data-a="team" data-id="${esc(t.id)}" data-d="1" aria-label="Give ${esc(t.name)} 1 point">+1</button></div></div>`).join('') + '</div>' : '')
-  + `<div class="row head"><p class="mut">Tap a name for reasons and bigger amounts.</p><span class="push row"><button data-a="undo" ${lastIds.length ? '' : 'disabled'}>Undo</button><button data-a="all">+1 everyone</button></span></div><div class="kids">`
-  + cls.kids.map(k => `<div class="kid" ${teamOf(k.team) ? `style="--c:${color(k.team)}"` : ''}><button data-a="kid" data-id="${esc(k.id)}">${esc(k.name)}</button><div class="num">${k.pts}</div><div class="row"><button data-a="kidPt" data-id="${esc(k.id)}" data-d="-1" aria-label="Take 1 point from ${esc(k.name)}">−</button><button data-a="kidPt" data-id="${esc(k.id)}" data-d="1" aria-label="Give ${esc(k.name)} 1 point">+</button></div></div>`).join('') + '</div>';
+  return (cls.teams.length ? '<div class="teams">' + cls.teams.map(t => `<div class="team" style="--c:${color(t.id)}"><b>${esc(t.name)}</b><button class="num" data-a="type" data-team="1" data-id="${esc(t.id)}" aria-label="${esc(t.name)}: ${t.pts}. Type points">${t.pts}</button><div class="row"><button data-a="team" data-id="${esc(t.id)}" data-d="-1" aria-label="Take 1 point from ${esc(t.name)}">−1</button><button data-a="team" data-id="${esc(t.id)}" data-d="1" aria-label="Give ${esc(t.name)} 1 point">+1</button></div></div>`).join('') + '</div>' : '')
+  + `<div class="row head"><p class="mut">Tap a score to type points. Tap a name for quick reasons.</p><span class="push row"><button data-a="undo" ${lastIds.length ? '' : 'disabled'}>Undo</button><button data-a="all">+1 everyone</button></span></div><div class="kids">`
+  + cls.kids.map(k => `<div class="kid" ${teamOf(k.team) ? `style="--c:${color(k.team)}"` : ''}><button data-a="kid" data-id="${esc(k.id)}">${esc(k.name)}</button><button class="num" data-a="type" data-id="${esc(k.id)}" aria-label="${esc(k.name)}: ${k.pts}. Type points">${k.pts}</button><div class="row"><button data-a="kidPt" data-id="${esc(k.id)}" data-d="-1" aria-label="Take 1 point from ${esc(k.name)}">−</button><button data-a="kidPt" data-id="${esc(k.id)}" data-d="1" aria-label="Give ${esc(k.name)} 1 point">+</button></div></div>`).join('') + '</div>';
 }
 function teams() {
   const n = cls.teams.length || 2;
@@ -259,15 +259,15 @@ function gamesPage() {
 
 /* ---------- pop-up forms ---------- */
 let onOk = null;
-function dialog(title, body, okText, fn, danger) {
+function dialog(title, body, okText, fn, danger, extra = '') {
   onOk = fn;
-  $('dlg').innerHTML = `<form id="dlgForm"><h2>${esc(title)}</h2>${body}<div class="err" id="dlgErr" role="alert" hidden></div><div class="row end"><button type="button" data-a="close">Cancel</button>${okText ? `<button class="${danger ? 'danger' : 'main'}" id="dlgOk">${esc(okText)}</button>` : ''}</div></form>`;
+  $('dlg').innerHTML = `<form id="dlgForm"><h2>${esc(title)}</h2>${body}<div class="err" id="dlgErr" role="alert" hidden></div><div class="row end"><button type="button" data-a="close">Cancel</button>${okText ? `<button class="${danger ? 'danger' : 'main'}" id="dlgOk">${esc(okText)}</button>` : ''}${extra}</div></form>`;
   if (!$('dlg').open) $('dlg').showModal();
 }
 $('dlg').addEventListener('submit', async e => {
   e.preventDefault(); if (!onOk || $('dlgOk').disabled) return;
   $('dlgOk').disabled = true; $('dlgErr').hidden = true;
-  try { await onOk(); $('dlg').close(); draw(); }
+  try { await onOk(e.submitter); $('dlg').close(); draw(); }
   catch (x) { if ($('dlgErr')) { $('dlgErr').textContent = x.message; $('dlgErr').hidden = false; $('dlgOk').disabled = false; } }
 });
 const lines = id => $(id).value.split('\n').map(s => s.trim()).filter(Boolean);
@@ -301,6 +301,15 @@ const teamMap = () => Object.fromEntries(cls.kids.map(k => [k.id, k.team]));
 const shuffled = a => { a = [...a]; for (let i = a.length; i > 1;) { const j = Math.floor(Math.random() * i--); [a[i], a[j]] = [a[j], a[i]]; } return a; };
 const problem = e => { if (token) dialog('That did not work', `<p style="margin-top:10px">${esc(e.message)}</p>`, '', null); };
 
+const AMOUNT = '<label for="kAmt">How many points?</label><input id="kAmt" type="number" inputmode="numeric" min="1" max="100" step="1" placeholder="5"><label for="kWhy">Reason (optional)</label><input id="kWhy" maxlength="60">';
+const TAKE = '<button class="danger" id="dlgTake">Take away</button>';
+const typed = (id, team) => async by => {
+  let n = Math.round(+$('kAmt').value); if (!n || Math.abs(n) > 100) throw new Error('Please type a number from 1 to 100.');
+  if (by && by.id === 'dlgTake') n = -Math.abs(n);
+  const why = $('kWhy').value.trim();
+  if (team) give([{ team: id, d: n }], why); else giveKid(id, n, why);
+};
+
 /* ---------- clicks ---------- */
 const act = {
   async nav(d) { if (d.v === 'classes') await settled().catch(() => {}); view = d.v; if (d.v === 'classes') { cls = null; draw(); await syncBoot(); if (view !== 'classes') return; } draw(); },
@@ -315,11 +324,12 @@ const act = {
   async undoOne(d) { await undo([d.id]); draw(); },
   kid(d) {
     const k = cls.kids.find(x => x.id === d.id);
-    dialog(k.name + ': ' + k.pts, `<div class="quick">${REASONS.map((r, i) => `<button type="button" class="${r[0] < 0 ? 'minus' : ''}" data-a="reason" data-id="${esc(k.id)}" data-i="${i}">${signed(r[0])} ${r[1]}</button>`).join('')}</div>
-    <label for="kAmt">Other amount (use − to take points away)</label><input id="kAmt" type="number" min="-100" max="100" step="1" value="5"><label for="kWhy">Reason</label><input id="kWhy" maxlength="60">`, 'Save points', async () => {
-      const n = Math.round(+$('kAmt').value); if (!n || Math.abs(n) > 100) throw new Error('Please type a number from −100 to 100.');
-      giveKid(k.id, n, $('kWhy').value.trim());
-    });
+    dialog(k.name + ': ' + k.pts, `<div class="quick">${REASONS.map((r, i) => `<button type="button" class="${r[0] < 0 ? 'minus' : ''}" data-a="reason" data-id="${esc(k.id)}" data-i="${i}">${signed(r[0])} ${r[1]}</button>`).join('')}</div>` + AMOUNT, 'Give', typed(k.id, false), false, TAKE);
+  },
+  type(d) {
+    const team = !!d.team, x = (team ? cls.teams : cls.kids).find(y => y.id === d.id);
+    dialog(x.name + ': ' + x.pts, AMOUNT, 'Give', typed(x.id, team), false, TAKE);
+    $('kAmt').focus();
   },
   reason(d) { const r = REASONS[d.i]; $('dlg').close(); giveKid(d.id, r[0], r[1]); draw(); },
   close() { $('dlg').close(); },
