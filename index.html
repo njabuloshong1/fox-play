@@ -230,7 +230,7 @@ async function undo(ids) {
 }
 addEventListener('beforeunload', e => { if (queue.length || seatsWait()) e.preventDefault(); });
 /* ---------- keeps this screen up to date with other devices ---------- */
-const LIVE_MS = 4000, seenV = {};
+const LIVE_MS = 2000, seenV = {};
 let liveBusy = false, pressing = false;
 addEventListener('pointerdown', () => { pressing = true; }, true);
 ['pointerup', 'pointercancel', 'blur'].forEach(n => addEventListener(n, () => setTimeout(() => { pressing = false; }, 50), true));
