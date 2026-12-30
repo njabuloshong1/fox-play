@@ -152,6 +152,7 @@ const SERVER = 'https://script.google.com/macros/s/AKfycbzCpCrSDW5Eh5tVEs1ggxy_h
 const $ = id => document.getElementById(id);
 const esc = v => String(v ?? '').replace(/[&<>"']/g, c => '&#' + c.charCodeAt(0) + ';');
 const COLORS = ['#c92f36', '#1f63c4', '#15793f', '#b9500a', '#b32a83', '#0b7280'];
+const MAX_POINTS = 1000;   // most points in one go; the same number is in the Google script
 const REASONS = [[1, 'Great answer'], [1, 'Helped a friend'], [2, 'Homework done'], [2, 'Speaking English'], [-1, 'Talking'], [-1, 'Late'], [-2, 'No homework']];
 const GAMES = [['quiz', 'Quiz'], ['match', 'Match up'], ['hang', 'Hangman'], ['search', 'Word search'],
   ['cards', 'Flash cards'], ['jumble', 'Unjumble'], ['pairs', 'Memory pairs'], ['gaps', 'Missing letters'], ['box', 'Open the box'], ['truth', 'True or false']];
@@ -167,9 +168,10 @@ const call = (fn, ...args) => new Promise((ok, no) => {
   if (window.DEMO) return setTimeout(() => { try { ok(JSON.parse(JSON.stringify(window.DEMO[fn](...args)))); } catch (e) { no(e); } }, 60);
   fetch(SERVER, { method: 'POST', body: JSON.stringify({ fn, args }) }).then(r => r.json()).then(ok, no);
 });
+let calls = 0, edits = 0;    // requests still running, and how many were made
 async function api(action, args) {
-  let r;
-  try { r = await call('api', token, action, args || {}); } catch (e) { throw new Error('No connection. Please check the internet and try again.'); }
+  let r; const quiet = action === 'live'; if (!quiet) { calls++; edits++; }
+  try { r = await call('api', token, action, args || {}); } catch (e) { throw new Error('No connection. Please check the internet and try again.'); } finally { if (!quiet) calls--; }
   if (r && r.ok) return r.data;
   if (r && r.signedOut) signedOut();
   throw new Error(r && r.error || 'Something went wrong. Please try again.');
@@ -227,14 +229,36 @@ async function undo(ids) {
   lastIds = [];
 }
 addEventListener('beforeunload', e => { if (queue.length || seatsWait()) e.preventDefault(); });
-setInterval(async () => {          // picks up points given on another device
-  if (token && !document.hidden && ['points', 'board'].includes(tab)) refresh();
-}, 60000);
-async function refresh() {
-  if (!cls || view !== 'class' || G || $('dlg').open || queue.length || sending || seatsWait()) return;
-  const id = cls.id, mark = cls.log.length && cls.log[0].id;
-  try { const d = await api('classGet', { classId: id }); if (cls && cls.id === id && !queue.length && !sending && !seatsWait() && view === 'class' && !$('dlg').open && (cls.log.length && cls.log[0].id) === mark) { cls = d; if (tab !== 'teams' && tab !== 'setup' && tab !== 'seats' || !$('view').contains(document.activeElement)) draw(); } } catch (e) {}
+/* ---------- keeps this screen up to date with other devices ---------- */
+const LIVE_MS = 4000, seenV = {};
+let liveBusy = false, pressing = false;
+addEventListener('pointerdown', () => { pressing = true; }, true);
+['pointerup', 'pointercancel', 'blur'].forEach(n => addEventListener(n, () => setTimeout(() => { pressing = false; }, 50), true));
+const typing = () => { const a = document.activeElement; return !G && a && $('view').contains(a) && /^(INPUT|SELECT|TEXTAREA)$/.test(a.tagName); };
+const occupied = () => !cls || !token || document.hidden || $('dlg').open || pressing || typing() || calls > 0 || queue.length > 0 || sending || seatsWait() || $('view').classList.contains('mixing');
+async function live() {
+  if (liveBusy || occupied()) return;
+  liveBusy = true; const id = cls.id, before = edits;
+  try {
+    const d = await api('live', { classId: id, v: seenV[id] || '' });
+    if (d.cls && !occupied() && cls.id === id && edits === before) {      // something changed here meanwhile: skip, the next check gets it
+      cls = d.cls; details[id] = cls; seenV[id] = d.v;
+      if (G) { if (G.turn >= cls.teams.length) G.turn = 0; turns(); }
+      else if (view === 'class') redraw();
+    }
+  } catch (e) {}
+  liveBusy = false;
 }
+function redraw() {      // draws again without losing the reader's place
+  const a = document.activeElement, tabs = document.querySelector('.tabs'), room = document.querySelector('.roomwrap'), x = tabs ? tabs.scrollLeft : 0, rx = room ? room.scrollLeft : 0;
+  const same = a && a.dataset && a.dataset.a && $('view').contains(a) ? Object.entries(a.dataset).map(([k, v]) => `[data-${k}="${CSS.escape(v)}"]`).join('') : '';
+  draw();
+  if (tabs) document.querySelector('.tabs').scrollLeft = x;
+  if (room && document.querySelector('.roomwrap')) document.querySelector('.roomwrap').scrollLeft = rx;
+  const b = same && document.querySelector('#view ' + same); if (b) b.focus({ preventScroll: true });
+}
+setInterval(live, LIVE_MS);
+document.addEventListener('visibilitychange', live);
 
 let audio;
 function beep(good) {
@@ -383,10 +407,10 @@ const teamMap = () => Object.fromEntries(cls.kids.map(k => [k.id, k.team]));
 const shuffled = a => { a = [...a]; for (let i = a.length; i > 1;) { const j = Math.floor(Math.random() * i--); [a[i], a[j]] = [a[j], a[i]]; } return a; };
 const problem = e => { if (token) dialog('That did not work', `<p style="margin-top:10px">${esc(e.message)}</p>`, '', null); };
 
-const AMOUNT = '<label for="kAmt">How many points?</label><input id="kAmt" type="number" inputmode="numeric" min="1" max="100" step="1" placeholder="5"><label for="kWhy">Reason (optional)</label><input id="kWhy" maxlength="60">';
+const AMOUNT = `<label for="kAmt">How many points?</label><input id="kAmt" type="number" inputmode="numeric" min="1" max="${MAX_POINTS}" step="1" placeholder="5"><label for="kWhy">Reason (optional)</label><input id="kWhy" maxlength="60">`;
 const TAKE = '<button class="danger" id="dlgTake">Take away</button>';
 const typed = (id, team) => async by => {
-  let n = Math.round(+$('kAmt').value); if (!n || Math.abs(n) > 100) throw new Error('Please type a number from 1 to 100.');
+  let n = Math.round(+$('kAmt').value); if (!n || Math.abs(n) > MAX_POINTS) throw new Error(`Please type a number from 1 to ${MAX_POINTS}.`);
   if (by && by.id === 'dlgTake') n = -Math.abs(n);
   const why = $('kWhy').value.trim();
   if (team) give([{ team: id, d: n }], why); else giveKid(id, n, why);
@@ -397,7 +421,7 @@ const act = {
   async nav(d) { view = d.v; if (d.v === 'classes') { cls = null; draw(); await settled(); await syncBoot(); if (view !== 'classes') return; } draw(); },
   async logout() { await settled(); await api('logout').catch(() => {}); cls = null; signedOut(); loginError(''); },
   classNew: newClass,
-  async classOpen(d) { const old = details[d.id]; cls = old || await api('classGet', { classId: d.id }); lastIds = []; view = 'class'; tab = 'points'; draw(); if (old) refresh(); },
+  async classOpen(d) { const old = details[d.id]; cls = old || await api('classGet', { classId: d.id }); lastIds = []; view = 'class'; tab = 'points'; draw(); if (old) live(); },
   tab(d) { tab = d.v; seatEdit = false; seatPick = ''; draw(); },
   seatPreset(d) { cls.seats = seatPreset(d.v, cls.kids.length); seatEdit = true; saveSeats(); draw(); },
   seatEdit() { seatEdit = !seatEdit; seatPick = ''; draw(); },
