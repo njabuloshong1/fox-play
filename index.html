@@ -152,6 +152,8 @@ const SERVER = 'https://script.google.com/macros/s/AKfycbzCpCrSDW5Eh5tVEs1ggxy_h
 const $ = id => document.getElementById(id);
 const esc = v => String(v ?? '').replace(/[&<>"']/g, c => '&#' + c.charCodeAt(0) + ';');
 const COLORS = ['#c92f36', '#1f63c4', '#15793f', '#b9500a', '#b32a83', '#0b7280'];
+const GAME_POINTS = 0.2;   // for each right answer in a game
+const dec = n => Math.round(n * 10) / 10 || 0;   // keeps scores tidy: 0.2 + 0.1 = 0.3
 const MAX_POINTS = 1000;   // most points in one go; the same number is in the Google script
 const REASONS = [[1, 'Great answer'], [1, 'Helped a friend'], [2, 'Homework done'], [2, 'Speaking English'], [-1, 'Talking'], [-1, 'Late'], [-2, 'No homework']];
 const GAMES = [['quiz', 'Quiz'], ['match', 'Match up'], ['hang', 'Hangman'], ['search', 'Word search'],
@@ -191,7 +193,7 @@ function give(list, why) {
   const entries = list.map(e => ({ id: newId(), kid: e.kid || '', team: e.team || '', d: e.d, why }));
   entries.forEach(e => {
     const k = cls.kids.find(x => x.id === e.kid), t = cls.teams.find(x => x.id === e.team);
-    if (k) k.pts += e.d; if (t) t.pts += e.d;
+    if (k) k.pts = dec(k.pts + e.d); if (t) t.pts = dec(t.pts + e.d);
     cls.log.unshift({ ...e, time: new Date().toISOString(), who: k ? k.name : t ? t.name : '', by: boot.user.name, undone: false });
     queue.push({ classId: cls.id, e });
   });
@@ -224,7 +226,7 @@ async function undo(ids) {
   c.log.filter(l => ids.includes(l.id) && !l.undone).forEach(l => {
     l.undone = true;
     const k = c.kids.find(x => x.id === l.kid), t = c.teams.find(x => x.id === l.team);
-    if (k) k.pts -= l.d; if (t) t.pts -= l.d;
+    if (k) k.pts = dec(k.pts - l.d); if (t) t.pts = dec(t.pts - l.d);
   });
   lastIds = [];
 }
@@ -352,7 +354,7 @@ function board() {
   + `<h2 style="margin-top:26px">Top students</h2>${top.length ? `<ol class="top">${top.map(k => `<li><span>${top.findIndex(x => x.pts === k.pts) + 1}</span><span>${esc(k.name)}</span><b>${k.pts}</b></li>`).join('')}</ol>` : '<p class="mut">Points will show here.</p>'}`;
 }
 function historyTab() {
-  return cls.log.length ? '<div class="list">' + cls.log.slice(0, 100).map(l => `<div><b style="width:3ch;color:${l.d > 0 ? 'var(--ok)' : 'var(--bad)'}">${signed(l.d)}</b><span class="${l.undone ? 'gone' : ''}">${esc(l.who)}${l.why ? ' · ' + esc(l.why) : ''}</span><span class="mut push">${esc(new Date(l.time).toLocaleString([], { month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit' }))} · ${esc(l.by)}</span>${l.undone ? '<span class="mut">Undone</span>' : `<button data-a="undoOne" data-id="${esc(l.id)}">Undo</button>`}</div>`).join('') + '</div>' : '<div class="empty"><h2>No points yet</h2><p>Every point you give or take is listed here, with who gave it.</p></div>';
+  return cls.log.length ? '<div class="list">' + cls.log.slice(0, 100).map(l => `<div><b style="min-width:4ch;color:${l.d > 0 ? 'var(--ok)' : 'var(--bad)'}">${signed(l.d)}</b><span class="${l.undone ? 'gone' : ''}">${esc(l.who)}${l.why ? ' · ' + esc(l.why) : ''}</span><span class="mut push">${esc(new Date(l.time).toLocaleString([], { month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit' }))} · ${esc(l.by)}</span>${l.undone ? '<span class="mut">Undone</span>' : `<button data-a="undoOne" data-id="${esc(l.id)}">Undo</button>`}</div>`).join('') + '</div>' : '<div class="empty"><h2>No points yet</h2><p>Every point you give or take is listed here, with who gave it.</p></div>';
 }
 function setup() {
   return `<div class="row head"><button class="main" data-a="kidsNew">Add students</button><button data-a="rename">Rename class</button><button data-a="reset">Reset scores to 0</button>${boot.user.role === 'ADMIN' ? '<button class="danger" data-a="classDelete">Delete class</button>' : ''}</div>
@@ -539,7 +541,7 @@ function turns() {
 function score(good, why) {
   if (good) G.good++;
   const t = cls && cls.teams[G.turn];
-  if (good && t) give([{ team: t.id, d: 1 }], why); else beep(good);
+  if (good && t) give([{ team: t.id, d: GAME_POINTS }], why); else beep(good);
   if (cls && cls.teams.length) G.turn = (G.turn + 1) % cls.teams.length;
   turns();
 }
