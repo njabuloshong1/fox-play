@@ -203,7 +203,7 @@ function give(list, why) {
   lastIds = entries.map(e => e.id);
   beep(list[0].d > 0); flush();
 }
-const giveKid = (id, d, why) => { const k = cls.kids.find(x => x.id === id); if (k) give([{ kid: id, team: k.team, d }], why); };
+const giveKid = (id, d, why) => { const k = cls.kids.find(x => x.id === id); if (k) give([{ kid: id, team: uniform(d, why) ? '' : k.team, d }], why); };   // uniform points are for the student only, not the team
 async function flush() {
   status(); if (sending || !queue.length || !token) return;
   sending = true; status();
