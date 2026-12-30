@@ -170,7 +170,7 @@ const call = (fn, ...args) => new Promise((ok, no) => {
 });
 let calls = 0, edits = 0;    // requests still running, and how many were made
 async function api(action, args) {
-  let r; const quiet = action === 'live'; if (!quiet) { calls++; edits++; }
+  let r; const quiet = action === 'live' || !!(args && args.lists); if (!quiet) { calls++; edits++; }
   try { r = await call('api', token, action, args || {}); } catch (e) { throw new Error('No connection. Please check the internet and try again.'); } finally { if (!quiet) calls--; }
   if (r && r.ok) return r.data;
   if (r && r.signedOut) signedOut();
@@ -235,16 +235,20 @@ let liveBusy = false, pressing = false;
 addEventListener('pointerdown', () => { pressing = true; }, true);
 ['pointerup', 'pointercancel', 'blur'].forEach(n => addEventListener(n, () => setTimeout(() => { pressing = false; }, 50), true));
 const typing = () => { const a = document.activeElement; return !G && a && $('view').contains(a) && /^(INPUT|SELECT|TEXTAREA)$/.test(a.tagName); };
-const occupied = () => !cls || !token || document.hidden || $('dlg').open || pressing || typing() || calls > 0 || queue.length > 0 || sending || seatsWait() || $('view').classList.contains('mixing');
+const occupied = () => !boot || !token || document.hidden || $('dlg').open || pressing || typing() || calls > 0 || queue.length > 0 || sending || seatsWait() || $('view').classList.contains('mixing');
 async function live() {
   if (liveBusy || occupied()) return;
-  liveBusy = true; const id = cls.id, before = edits;
+  liveBusy = true; const id = cls ? cls.id : '', before = edits;
   try {
     const d = await api('live', { classId: id, v: seenV[id] || '' });
-    if (d.cls && !occupied() && cls.id === id && edits === before) {      // something changed here meanwhile: skip, the next check gets it
+    if (d.cls && !occupied() && cls && cls.id === id && edits === before) {      // something changed here meanwhile: skip, the next check gets it
       cls = d.cls; details[id] = cls; seenV[id] = d.v;
       if (G) { if (G.turn >= cls.teams.length) G.turn = 0; turns(); }
       else if (view === 'class') redraw();
+    }
+    if (d.h && d.h !== boot.hv && !occupied()) {      // a class or word list was added or changed on another device
+      const b = await api('boot', { lists: true });
+      if (!occupied() && edits === before) { keep(b); if (!G && view !== 'class') redraw(); }
     }
   } catch (e) {}
   liveBusy = false;
