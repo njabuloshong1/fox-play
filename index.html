@@ -155,7 +155,10 @@ const COLORS = ['#c92f36', '#1f63c4', '#15793f', '#b9500a', '#b32a83', '#0b7280'
 const GAME_POINTS = 0.2;   // for each right answer in a game
 const dec = n => Math.round(n * 10) / 10 || 0;   // keeps scores tidy: 0.2 + 0.1 = 0.3
 const MAX_POINTS = 1000;   // most points in one go; the same number is in the Google script
-const REASONS = [[1, 'Great answer'], [1, 'Helped a friend'], [2, 'Homework done'], [2, 'Speaking English'], [-1, 'Talking'], [-1, 'Late'], [-2, 'No homework']];
+const uniform = (n, why) => n === 10 && why === 'School uniform';   // once per student per day; the Google script checks this too
+const day = t => new Date(new Date(t).getTime() + 8 * 3600000).toISOString().slice(0, 10);   // the date in Taiwan
+const hadUniform = k => k.uni === day(Date.now());
+const REASONS = [[10, 'School uniform'], [1, 'Great answer'], [1, 'Helped a friend'], [2, 'Homework done'], [2, 'Speaking English'], [-1, 'Talking'], [-1, 'Late'], [-2, 'No homework']];
 const GAMES = [['quiz', 'Quiz'], ['match', 'Match up'], ['hang', 'Hangman'], ['search', 'Word search'],
   ['cards', 'Flash cards'], ['jumble', 'Unjumble'], ['pairs', 'Memory pairs'], ['gaps', 'Missing letters'], ['box', 'Open the box'], ['truth', 'True or false']];
 const ACTION = [['plane', 'Airplane'], ['maze', 'Maze chase'], ['mole', 'Whack-a-mole'], ['balloon', 'Balloon pop'], ['fruit', 'Flying fruit']];
@@ -193,7 +196,7 @@ function give(list, why) {
   const entries = list.map(e => ({ id: newId(), kid: e.kid || '', team: e.team || '', d: e.d, why }));
   entries.forEach(e => {
     const k = cls.kids.find(x => x.id === e.kid), t = cls.teams.find(x => x.id === e.team);
-    if (k) k.pts = dec(k.pts + e.d); if (t) t.pts = dec(t.pts + e.d);
+    if (k) k.pts = dec(k.pts + e.d); if (k && uniform(e.d, why)) k.uni = day(Date.now()); if (t) t.pts = dec(t.pts + e.d);
     cls.log.unshift({ ...e, time: new Date().toISOString(), who: k ? k.name : t ? t.name : '', by: boot.user.name, undone: false });
     queue.push({ classId: cls.id, e });
   });
@@ -226,7 +229,7 @@ async function undo(ids) {
   c.log.filter(l => ids.includes(l.id) && !l.undone).forEach(l => {
     l.undone = true;
     const k = c.kids.find(x => x.id === l.kid), t = c.teams.find(x => x.id === l.team);
-    if (k) k.pts = dec(k.pts - l.d); if (t) t.pts = dec(t.pts - l.d);
+    if (k) k.pts = dec(k.pts - l.d); if (k && uniform(l.d, l.why)) k.uni = ''; if (t) t.pts = dec(t.pts - l.d);
   });
   lastIds = [];
 }
@@ -419,6 +422,7 @@ const typed = (id, team) => async by => {
   let n = Math.round(+$('kAmt').value); if (!n || Math.abs(n) > MAX_POINTS) throw new Error(`Please type a number from 1 to ${MAX_POINTS}.`);
   if (by && by.id === 'dlgTake') n = -Math.abs(n);
   const why = $('kWhy').value.trim();
+  if (!team && uniform(n, why) && hadUniform(cls.kids.find(k => k.id === id))) throw new Error('This student already has uniform points today.');
   if (team) give([{ team: id, d: n }], why); else giveKid(id, n, why);
 };
 
@@ -463,14 +467,14 @@ const act = {
   async undoOne(d) { await undo([d.id]); draw(); },
   kid(d) {
     const k = cls.kids.find(x => x.id === d.id);
-    dialog(k.name + ': ' + k.pts, `<div class="quick">${REASONS.map((r, i) => `<button type="button" class="${r[0] < 0 ? 'minus' : ''}" data-a="reason" data-id="${esc(k.id)}" data-i="${i}">${signed(r[0])} ${r[1]}</button>`).join('')}</div>` + AMOUNT, 'Give', typed(k.id, false), false, TAKE);
+    dialog(k.name + ': ' + k.pts, `<div class="quick">${REASONS.map((r, i) => `<button type="button" class="${r[0] < 0 ? 'minus' : ''}" data-a="reason" data-id="${esc(k.id)}" data-i="${i}" ${uniform(...r) && hadUniform(k) ? 'disabled>School uniform: done today' : `>${signed(r[0])} ${r[1]}`}</button>`).join('')}</div>` + AMOUNT, 'Give', typed(k.id, false), false, TAKE);
   },
   type(d) {
     const team = !!d.team, x = (team ? cls.teams : cls.kids).find(y => y.id === d.id);
     dialog(x.name + ': ' + x.pts, AMOUNT, 'Give', typed(x.id, team), false, TAKE);
     $('kAmt').focus();
   },
-  reason(d) { const r = REASONS[d.i]; $('dlg').close(); giveKid(d.id, r[0], r[1]); draw(); },
+  reason(d) { const r = REASONS[d.i]; $('dlg').close(); if (uniform(...r) && hadUniform(cls.kids.find(k => k.id === d.id))) return draw(); giveKid(d.id, r[0], r[1]); draw(); },
   close() { $('dlg').close(); },
   shuffle() {
     const n = +$('teamN').value;
